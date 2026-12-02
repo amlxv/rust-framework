@@ -232,7 +232,7 @@ impl Decimal {
     /// Converts this decimal to the nearest `f64`, returning `None` if it overflows.
     #[must_use]
     pub fn to_f64(&self) -> Option<f64> {
-        self.0.to_f64()
+        self.0.to_f64().filter(|value| value.is_finite())
     }
 }
 
@@ -488,6 +488,39 @@ mod tests {
         let mut hasher = DefaultHasher::new();
         value.hash(&mut hasher);
         hasher.finish()
+    }
+
+    #[test]
+    fn to_f64_returns_none_on_overflow() {
+        for input in ["1e309", "-1e309", "1e1000", "-1e1000"] {
+            let value: Decimal = input.parse().unwrap();
+
+            assert_eq!(value.to_f64(), None, "input: {input}");
+        }
+    }
+
+    #[test]
+    fn to_f64_converts_finite_values() {
+        for (input, expected) in [("0", 0.0), ("12.5", 12.5), ("-12.5", -12.5)] {
+            let value: Decimal = input.parse().unwrap();
+
+            assert_eq!(value.to_f64(), Some(expected), "input: {input}");
+        }
+
+        for input in ["1e308", "-1e308"] {
+            let value: Decimal = input.parse().unwrap();
+
+            assert!(value.to_f64().is_some_and(f64::is_finite), "input: {input}");
+        }
+    }
+
+    #[test]
+    fn to_f64_underflows_to_zero() {
+        for input in ["1e-1000", "-1e-1000"] {
+            let value: Decimal = input.parse().unwrap();
+
+            assert_eq!(value.to_f64(), Some(0.0), "input: {input}");
+        }
     }
 
     #[test]
